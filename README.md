@@ -1,6 +1,6 @@
 # ProjetMCP — Assistant de cybersécurité
 
-Assistant local de cybersécurité composé d’un agent en ligne de commande et de deux serveurs MCP. Il collecte des informations sur les journaux d’authentification et l’activité réseau, puis peut demander à un modèle local Ollama de les analyser et de formuler des recommandations.
+Assistant de cybersécurité composé d’un agent en ligne de commande et de deux serveurs MCP. Il collecte des informations sur les journaux d’authentification et l’activité réseau, puis peut demander à un modèle configuré (Ollama, Gemini ou Mistral) de les analyser et de formuler des recommandations.
 
 > Les outils réseau doivent être utilisés uniquement sur des machines et des réseaux pour lesquels vous disposez d’une autorisation.
 
@@ -23,9 +23,9 @@ Le projet fournit des outils de démonstration pour examiner des journaux SSH et
 1. repérer des tentatives répétées de connexion SSH échouées ;
 2. examiner des ports sur l’hôte local ;
 3. lister les connexions réseau établies ;
-4. rassembler des résultats et demander à Ollama de produire un rapport en français.
+4. rassembler des résultats et demander au fournisseur de modèle configuré de produire un rapport en français.
 
-Les résultats bruts sont obtenus auprès des serveurs MCP. L’interprétation en langage naturel est réalisée séparément par le modèle Ollama configuré dans l’agent.
+Les résultats bruts sont obtenus auprès des serveurs MCP. L’interprétation en langage naturel est réalisée séparément par le fournisseur de modèle configuré dans l’agent.
 
 ## Architecture
 
@@ -36,15 +36,15 @@ Utilisateur
 agent.py (interface CLI)
     ├── sous-processus + JSON-RPC sur stdin/stdout ──► network_server.py
     ├── sous-processus + JSON-RPC sur stdin/stdout ──► log_server.py
-    └── requête HTTP POST ───────────────────────────► Ollama (/api/chat)
+    └── requête HTTP POST ───────────────────────────► Ollama, Gemini ou Mistral
 ```
 
-- **Agent CLI** : affiche les scénarios, appelle les outils des serveurs par sous-processus et transmet leur résultat à Ollama.
+- **Agent CLI** : affiche les scénarios, appelle les outils des serveurs par sous-processus et transmet leur résultat au fournisseur configuré.
 - **Serveur réseau** : expose des outils MCP de diagnostic réseau.
 - **Serveur de journaux** : expose des outils MCP d’analyse des échecs d’authentification SSH.
-- **Ollama** : reçoit les données et le prompt de l’agent ; son serveur doit être accessible localement.
+- **Fournisseur de modèle** : Ollama local, Gemini ou Mistral selon les variables d’environnement.
 
-Les serveurs MCP utilisent le transport `stdio`. Le projet ne définit pas de serveur HTTP REST ni de routes HTTP destinées aux clients du projet. L’appel HTTP présent est celui de l’agent vers l’API Ollama.
+Les serveurs MCP utilisent le transport `stdio`. Le projet ne définit pas de serveur HTTP REST ni de routes HTTP destinées aux clients du projet. L’agent envoie les prompts au fournisseur de modèle choisi par configuration.
 
 ## Technologies
 
@@ -52,10 +52,9 @@ Les serveurs MCP utilisent le transport `stdio`. Le projet ne définit pas de se
 |---|---|
 | Python | Agent CLI et implémentation des serveurs. L’environnement virtuel présent a été créé avec Python 3.11.9. |
 | FastMCP (`mcp.server.fastmcp`) | Déclaration et exécution des outils MCP sur `stdio`. |
-| `requests` | Requête HTTP de l’agent vers Ollama. |
+| `requests` | Requêtes HTTP de l’agent vers le fournisseur de modèle. |
 | `psutil` | Lecture des connexions actives et des compteurs d’E/S réseau. |
-| Ollama | Service de modèle local appelé par l’agent. |
-| Mistral | Nom du modèle fixé dans `agent.py` (`mistral`). |
+| Ollama, Gemini, Mistral | Fournisseurs sélectionnables par variable d’environnement. |
 | JSON / YAML | Configuration des clients MCP dans les fichiers fournis. |
 
 Les imports du code nécessitent les paquets Python `mcp`, `requests` et `psutil`. Aucun fichier de dépendances (`requirements.txt` ou équivalent) n’est présent ; leurs versions ne sont donc pas spécifiées par le projet.
@@ -64,7 +63,7 @@ Les imports du code nécessitent les paquets Python `mcp`, `requests` et `psutil
 
 ```text
 ProjetMCP/
-├── agent.py                   # Interface CLI, scénarios, appels MCP et Ollama
+├── agent.py                   # Interface CLI, scénarios, appels MCP et modèle
 ├── network_server.py          # Outils MCP de diagnostic réseau
 ├── log_server.py              # Outils MCP d’analyse des journaux SSH
 ├── simulated_auth.log         # Exemple de journal présent dans le projet
@@ -84,8 +83,7 @@ Le serveur de journaux utilise `auth_test.log` et le crée avec des entrées d�
 ## Prérequis et installation
 
 - Python 3.11 (l’environnement présent indique la version 3.11.9 ; aucune version minimale n’est déclarée dans le code).
-- Ollama installé et démarré localement.
-- Le modèle `mistral` disponible dans Ollama, conformément à la constante de `agent.py`.
+- Un fournisseur de modèle disponible. Ollama est facultatif ; Gemini et Mistral nécessitent leur clé API correspondante.
 - Les paquets Python `mcp`, `requests` et `psutil`.
 
 Depuis la racine du projet, sous Windows PowerShell, un environnement neuf peut être préparé ainsi :
@@ -102,7 +100,7 @@ Le dépôt ne fournit pas de script d’installation ni de manifeste verrouillan
 
 ### Agent interactif
 
-Après avoir démarré Ollama et vérifié la disponibilité du modèle `mistral`, lancez depuis la racine :
+Après avoir configuré le fournisseur de modèle et ses identifiants dans `.env`, lancez depuis la racine :
 
 ```powershell
 python agent.py
@@ -118,23 +116,26 @@ Aucun `Dockerfile` ni fichier Compose (`compose.yaml`, `docker-compose.yml` ou �
 
 ### Variables d’environnement
 
-Aucune variable d’environnement n’est lue par les scripts ; aucun fichier `.env` n’est présent. Les paramètres suivants sont codés directement dans `agent.py` :
+Les paramètres du modèle et du journal sont lus depuis les variables d’environnement et le fichier `.env` à la racine. Copiez `.env.example` vers `.env`, puis définissez le fournisseur et sa clé, si nécessaire :
 
 | Paramètre | Valeur actuelle |
 |---|---|
-| URL Ollama | `http://localhost:11434/api/chat` |
-| Modèle | `mistral` |
-| Délai maximal de la requête Ollama | 120 secondes |
+| `MODEL_PROVIDER` | `ollama`, `gemini` ou `mistral` (exemple : `gemini`) |
+| `MODEL_NAME` | Nom du modèle (exemple : `gemini-2.5-flash`) |
+| `MODEL_API_KEY` | Clé optionnelle générique ; sinon `GEMINI_API_KEY` ou `MISTRAL_API_KEY` selon le fournisseur |
+| `MODEL_API_URL` | URL facultative pour remplacer l’endpoint par défaut |
+| `MODEL_TIMEOUT` | Délai maximal en secondes (120 par défaut) |
+| `AUTH_LOG_PATH` | Chemin du journal d’authentification |
 
-Pour changer ces valeurs, le code doit actuellement être modifié.
+Ollama utilise par défaut `http://localhost:11434/api/chat` et le modèle `mistral`. Il reste possible de fournir les variables historiques `OLLAMA_URL`, `OLLAMA_MODEL` et `OLLAMA_TIMEOUT` pour une configuration Ollama existante. Ne versionnez ni `.env` ni `.continue/.env`.
 
 ### Clients MCP
 
 - `openclaw_config.json` déclare Ollama avec le modèle `mistral` et les serveurs `network` et `logs`.
 - `config/mcporter.json` déclare les serveurs `network` et `logs`.
-- `.continue/config.yaml` déclare un modèle Ollama `llama3.2:3b` et le serveur réseau.
+- `.continue/config.yaml` est la configuration locale de Continue ; un modèle Gemini et les serveurs MCP sont illustrés dans `.continue/config.example.yaml`.
 
-Les fichiers `config/mcporter.json` et `.continue/config.yaml` contiennent des chemins absolus vers un autre emplacement Windows que le dossier actuel du projet. Ils doivent être adaptés à l’installation locale avant utilisation avec ces clients. Les configurations indiquent des choix de modèles différents ; l’agent CLI, lui, utilise `mistral`.
+Le fichier `config/mcporter.json` contient un chemin absolu qui doit être adapté à l’installation locale. Le fichier d’exemple de Continue utilise un chemin de workspace relatif et ne contient pas de clé API.
 
 ## Outils MCP
 
@@ -164,12 +165,12 @@ Les serveurs renvoient des objets JSON avec des résultats et, selon l’outil, 
 
 ## Tests et perspectives
 
-Aucune suite de tests du projet ni configuration de test n’a été trouvée. Le journal d’authentification d’exemple et sa génération automatique permettent d’alimenter les fonctions d’analyse, mais ne constituent pas des tests automatisés.
+Les tests d’intégration MCP sont marqués `integration` et démarrent les serveurs réels via `stdio`. Exécutez-les avec `pytest -m integration`; la suite complète peut être lancée avec `pytest`.
 
 Pistes d’amélioration cohérentes avec les éléments manquants :
 
 - ajouter un manifeste de dépendances avec versions vérifiées ;
 - créer une suite de tests pour les outils MCP, les limites d’arguments et les cas d’erreur ;
-- externaliser l’URL Ollama, le modèle et les chemins de journaux dans une configuration documentée ;
+- compléter les tests d’intégration pour les cas d’erreur et les différents fournisseurs de modèle ;
 - rendre les configurations des clients indépendantes des chemins absolus d’une machine ;
 - définir et tester une configuration Docker avant de documenter un lancement avec Compose.
