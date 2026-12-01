@@ -3,17 +3,18 @@ import subprocess
 import platform
 import psutil
 import logging
+import sys
 
 from datetime import datetime
 from mcp.server.fastmcp import FastMCP
 
+from projetmcp.config import load_settings
+
 # =========================================================
 # MCP NETWORK SECURITY SERVER
-# Optimized for:
-# - Continue.dev
-# - Ollama
-# - Phi3 Mini
-# - Windows
+# Network diagnostic tools exposed over MCP (stdio transport).
+# Compatible with any MCP client (Continue, custom agents...).
+# Use only on machines and networks you are authorized to test.
 # =========================================================
 
 # =========================================================
@@ -21,7 +22,7 @@ from mcp.server.fastmcp import FastMCP
 # =========================================================
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=getattr(logging, load_settings().log_level),
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
         logging.FileHandler("network_mcp.log"),
@@ -91,7 +92,6 @@ COMMON_PORTS = {
     description="""
 Windows/Linux TCP port scanner.
 Lightweight alternative to nmap.
-Optimized for Phi3.
 """
 )
 def scan_ports(
@@ -393,7 +393,7 @@ def network_security_summary() -> dict:
 
 if __name__ == "__main__":
 
-    print("[+] MCP Network Security Server Started")
+    print("[+] MCP Network Security Server Started", file=sys.stderr)
 
     logger.info("MCP server started")
 
