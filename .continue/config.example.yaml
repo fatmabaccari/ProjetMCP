@@ -1,0 +1,29 @@
+name: ProjetMCP
+version: 1.0.0
+schema: v1
+
+models:
+  - name: Gemini
+    provider: gemini
+    model: gemini-2.5-flash
+    apiKey: ${GEMINI_API_KEY}
+    roles:
+      - chat
+      - edit
+      - apply
+
+mcpServers:
+  - name: network
+    command: python
+    args:
+      - -m
+      - projetmcp.servers.network
+    env:
+      PYTHONPATH: "${workspaceFolder}/src"
+  - name: logs
+    command: python
+    args:
+      - -m
+      - projetmcp.servers.logs
+    env:
+      PYTHONPATH: "${workspaceFolder}/src"

@@ -4,8 +4,12 @@ __pycache__/
 *.pyc
 *.log
 .env
+.continue/.env
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 reports/
+*.egg-info/
+build/
+dist/

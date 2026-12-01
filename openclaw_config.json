@@ -8,13 +8,13 @@
     {
       "name": "network",
       "command": "python",
-      "args": ["network_server.py"],
+      "args": ["-m", "projetmcp.servers.network"],
       "cwd": "."
     },
     {
       "name": "logs",
       "command": "python",
-      "args": ["log_server.py"],
+      "args": ["-m", "projetmcp.servers.logs"],
       "cwd": "."
     }
   ]
