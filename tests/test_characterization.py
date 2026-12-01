@@ -1,5 +1,7 @@
 import contextlib
 import io
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +14,28 @@ import network_server
 
 
 class AgentScenarioCharacterizationTests(unittest.TestCase):
+    def test_network_tool_uses_initialized_mcp_stdio_session(self):
+        result = agent.run_network_tool("get_network_stats", {})
+
+        self.assertFalse(result["isError"])
+        payload = json.loads(result["content"][0]["text"])
+        self.assertTrue(payload["success"])
+        self.assertIn("bytes_sent", payload)
+
+    def test_log_tool_uses_initialized_mcp_stdio_session(self):
+        with tempfile.TemporaryDirectory() as directory:
+            original_cwd = Path.cwd()
+            try:
+                os.chdir(directory)
+                result = agent.run_log_tool("get_failed_logins", {})
+            finally:
+                os.chdir(original_cwd)
+
+        self.assertFalse(result["isError"])
+        payload = json.loads(result["content"][0]["text"])
+        self.assertTrue(payload["success"])
+        self.assertIn("failed_users", payload)
+
     def test_bruteforce_scenario_calls_log_tool_and_ollama(self):
         result = {"suspects": {"192.0.2.1": 3}}
         with patch.object(agent, "run_log_tool", return_value=result) as tool:
