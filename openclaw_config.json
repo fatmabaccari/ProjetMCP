@@ -1,0 +1,21 @@
+{
+  "llm": {
+    "provider": "ollama",
+    "model": "mistral",
+    "base_url": "http://localhost:11434"
+  },
+  "mcp_servers": [
+    {
+      "name": "network",
+      "command": "python",
+      "args": ["network_server.py"],
+      "cwd": "."
+    },
+    {
+      "name": "logs",
+      "command": "python",
+      "args": ["log_server.py"],
+      "cwd": "."
+    }
+  ]
+}

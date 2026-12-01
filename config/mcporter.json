@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "network": {
+      "command": "python",
+      "args": [
+        "C:\\Users\\Fatma BACCARI\\Desktop\\ProjetMCP_FatmaBaccari_OumaimaAssili_MolkaMhadhb\\network_server.py"
+      ]
+    },
+    "logs": {
+      "command": "python",
+      "args": [
+        "C:\\Users\\Fatma BACCARI\\Desktop\\ProjetMCP_FatmaBaccari_OumaimaAssili_MolkaMhadhb\\log_server.py"
+      ]
+    }
+  }
+}
