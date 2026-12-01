@@ -11,6 +11,9 @@ from unittest.mock import call, patch
 import agent
 import log_server
 import network_server
+import requests
+from projetmcp.config import Settings
+from projetmcp.errors import ConfigurationError, OllamaError
 
 
 class AgentScenarioCharacterizationTests(unittest.TestCase):
@@ -36,39 +39,45 @@ class AgentScenarioCharacterizationTests(unittest.TestCase):
         self.assertTrue(payload["success"])
         self.assertIn("failed_users", payload)
 
-    def test_bruteforce_scenario_calls_log_tool_and_ollama(self):
+    def test_bruteforce_scenario_calls_log_tool_and_configured_model(self):
         result = {"suspects": {"192.0.2.1": 3}}
-        with patch.object(agent, "run_log_tool", return_value=result) as tool:
-            with patch.object(agent, "ask_ollama", return_value="Analyse") as ollama:
-                output = agent.scenario_bruteforce()
+        with patch.object(agent, "load_settings", return_value=Settings.from_mapping({})):
+            with patch.object(agent, "run_log_tool", return_value=result) as tool:
+                with patch.object(agent, "ask_model", return_value="Analyse") as model:
+                    output = agent.scenario_bruteforce()
 
         self.assertEqual(output, "Analyse")
         tool.assert_called_once_with("detect_bruteforce", {"threshold": 3})
-        self.assertIn("192.0.2.1", ollama.call_args.args[0])
+        self.assertIn("192.0.2.1", model.call_args.args[0])
 
     def test_ports_scenario_scans_loopback_and_analyzes_result(self):
         result = {"open_ports": []}
         with patch.object(agent, "run_network_tool", return_value=result) as tool:
-            with patch.object(agent, "ask_ollama", return_value="Analyse") as ollama:
+            with patch.object(agent, "ask_model", return_value="Analyse") as model:
                 output = agent.scenario_ports()
 
         self.assertEqual(output, "Analyse")
         tool.assert_called_once_with(
             "scan_ports", {"host": "127.0.0.1", "port_range": "1-10000"}
         )
-        self.assertIn("open_ports", ollama.call_args.args[0])
+        self.assertIn("open_ports", model.call_args.args[0])
 
     def test_connections_scenario_checks_network_and_analyzes_result(self):
         result = {"connections": []}
         with patch.object(agent, "run_network_tool", return_value=result) as tool:
-            with patch.object(agent, "ask_ollama", return_value="Analyse") as ollama:
+            with patch.object(agent, "ask_model", return_value="Analyse") as model:
                 output = agent.scenario_connexions()
 
         self.assertEqual(output, "Analyse")
         tool.assert_called_once_with("check_connections", {})
-        self.assertIn("connections", ollama.call_args.args[0])
+        self.assertIn("connections", model.call_args.args[0])
 
     def test_report_scenario_collects_all_three_data_sources(self):
+        settings = Settings.from_mapping({})
+        with patch.object(agent, "load_settings", return_value=settings):
+            self._assert_report_scenario()
+
+    def _assert_report_scenario(self):
         with patch.object(
             agent, "run_log_tool", side_effect=[{"attempts": 2}, {"users": 1}]
         ) as logs:
@@ -76,8 +85,8 @@ class AgentScenarioCharacterizationTests(unittest.TestCase):
                 agent, "run_network_tool", return_value={"bytes_sent": 10}
             ) as network:
                 with patch.object(
-                    agent, "ask_ollama", return_value="Rapport"
-                ) as ollama:
+                    agent, "ask_model", return_value="Rapport"
+                ) as model:
                     output = agent.scenario_rapport()
 
         self.assertEqual(output, "Rapport")
@@ -89,7 +98,7 @@ class AgentScenarioCharacterizationTests(unittest.TestCase):
             ],
         )
         network.assert_called_once_with("get_network_stats", {})
-        prompt = ollama.call_args.args[0]
+        prompt = model.call_args.args[0]
         self.assertIn("attempts", prompt)
         self.assertIn("users", prompt)
         self.assertIn("bytes_sent", prompt)
@@ -107,6 +116,150 @@ class AgentScenarioCharacterizationTests(unittest.TestCase):
         ports.assert_called_once_with()
         connections.assert_called_once_with()
         report.assert_called_once_with()
+
+
+class ConfigurationAndModelProviderTests(unittest.TestCase):
+    def test_settings_use_defaults_and_accept_environment_overrides(self):
+        settings = Settings.from_mapping(
+            {
+                "OLLAMA_URL": "http://ollama.local:11434/api/chat",
+                "OLLAMA_MODEL": "mistral",
+                "OLLAMA_TIMEOUT": "45",
+                "AUTH_LOG_PATH": "logs/auth.log",
+                "AGENT_BRUTE_FORCE_THRESHOLD": "4",
+                "LOG_SUMMARY_BRUTE_FORCE_THRESHOLD": "6",
+                "LOG_LEVEL": "DEBUG",
+            }
+        )
+
+        self.assertEqual(settings.ollama_url, "http://ollama.local:11434/api/chat")
+        self.assertEqual(settings.ollama_timeout, 45)
+        self.assertEqual(settings.auth_log_path, Path("logs/auth.log"))
+        self.assertEqual(settings.agent_brute_force_threshold, 4)
+        self.assertEqual(settings.log_summary_brute_force_threshold, 6)
+        self.assertEqual(settings.log_level, "DEBUG")
+
+    def test_settings_reject_invalid_values(self):
+        for invalid in (
+            {"OLLAMA_URL": "file:///tmp/ollama"},
+            {"OLLAMA_MODEL": " "},
+            {"OLLAMA_TIMEOUT": "0"},
+            {"MODEL_PROVIDER": "unknown"},
+            {"AGENT_BRUTE_FORCE_THRESHOLD": "-1"},
+            {"LOG_LEVEL": "NOPE"},
+        ):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ConfigurationError):
+                    Settings.from_mapping(invalid)
+
+    def test_ollama_request_uses_configured_endpoint_and_model(self):
+        settings = Settings.from_mapping(
+            {
+                "OLLAMA_URL": "http://localhost:11435/api/chat",
+                "OLLAMA_MODEL": "mistral-test",
+                "OLLAMA_TIMEOUT": "30",
+            }
+        )
+        response = SimpleNamespace(
+            status_code=200,
+            raise_for_status=lambda: None,
+            json=lambda: {"message": {"content": "Réponse"}},
+        )
+        with patch.object(agent, "load_settings", return_value=settings):
+            with patch.object(agent.requests, "post", return_value=response) as post:
+                result = agent.ask_ollama("prompt")
+
+        self.assertEqual(result, "Réponse")
+        self.assertEqual(post.call_args.args[0], settings.ollama_url)
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "mistral-test")
+        self.assertEqual(post.call_args.kwargs["timeout"], 30)
+
+    def test_gemini_request_uses_provider_key_and_response_text(self):
+        settings = Settings.from_mapping(
+            {
+                "MODEL_PROVIDER": "gemini",
+                "GEMINI_API_KEY": "test-key",
+                "MODEL_NAME": "gemini-test",
+            }
+        )
+        response = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "candidates": [
+                    {"content": {"parts": [{"text": "Réponse Gemini"}]}}
+                ]
+            },
+        )
+        with patch.object(agent, "load_settings", return_value=settings):
+            with patch.object(agent.requests, "post", return_value=response) as post:
+                result = agent.ask_model("prompt")
+
+        self.assertEqual(result, "Réponse Gemini")
+        self.assertEqual(
+            post.call_args.args[0],
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent",
+        )
+        self.assertEqual(post.call_args.kwargs["params"], {"key": "test-key"})
+
+    def test_mistral_request_uses_bearer_authentication(self):
+        settings = Settings.from_mapping(
+            {
+                "MODEL_PROVIDER": "mistral",
+                "MISTRAL_API_KEY": "test-key",
+                "MODEL_NAME": "mistral-test",
+            }
+        )
+        response = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {"choices": [{"message": {"content": "Réponse Mistral"}}]},
+        )
+        with patch.object(agent, "load_settings", return_value=settings):
+            with patch.object(agent.requests, "post", return_value=response) as post:
+                result = agent.ask_model("prompt")
+
+        self.assertEqual(result, "Réponse Mistral")
+        self.assertEqual(
+            post.call_args.kwargs["headers"],
+            {"Authorization": "Bearer test-key"},
+        )
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "mistral-test")
+
+    def test_api_provider_requires_key_before_request(self):
+        settings = Settings.from_mapping({"MODEL_PROVIDER": "gemini"})
+        with patch.object(agent, "load_settings", return_value=settings):
+            with patch.object(agent.requests, "post") as post:
+                with self.assertRaisesRegex(ConfigurationError, "GEMINI_API_KEY"):
+                    agent.ask_model("prompt")
+
+        post.assert_not_called()
+
+    def test_ollama_timeout_is_reported_as_actionable_error(self):
+        with patch.object(agent, "load_settings", return_value=Settings.from_mapping({})):
+            with patch.object(
+                agent.requests, "post", side_effect=requests.Timeout("late")
+            ):
+                with self.assertRaisesRegex(OllamaError, "délai"):
+                    agent.ask_ollama("prompt")
+
+    def test_missing_ollama_model_reports_404(self):
+        response = SimpleNamespace(
+            status_code=404,
+            raise_for_status=lambda: (_ for _ in ()).throw(
+                requests.HTTPError("not found")
+            ),
+        )
+        with patch.object(agent, "load_settings", return_value=Settings.from_mapping({})):
+            with patch.object(agent.requests, "post", return_value=response):
+                with self.assertRaisesRegex(OllamaError, "mistral"):
+                    agent.ask_ollama("prompt")
+
+    def test_custom_missing_auth_log_is_not_replaced_by_sample(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing_path = Path(directory) / "missing-auth.log"
+            settings = SimpleNamespace(auth_log_path=missing_path)
+            with patch.object(log_server, "load_settings", return_value=settings):
+                with self.assertRaises(FileNotFoundError):
+                    log_server.ensure_log_exists()
 
 
 class NetworkToolCharacterizationTests(unittest.TestCase):

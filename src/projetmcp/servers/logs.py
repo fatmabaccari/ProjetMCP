@@ -5,6 +5,8 @@ from pathlib import Path
 from collections import Counter
 from mcp.server.fastmcp import FastMCP
 
+from projetmcp.config import DEFAULT_AUTH_LOG_PATH, load_settings
+
 # =========================================================
 # MCP LOG SECURITY SERVER
 # Optimized for Continue + Ollama + Phi3
@@ -22,7 +24,7 @@ server = FastMCP(
 LOG_FILE = Path(__file__).parent / "log_security.log"
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=getattr(logging, load_settings().log_level),
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
         logging.FileHandler(LOG_FILE, encoding="utf-8")
@@ -45,13 +47,17 @@ SIMULATED_LOG = "auth_test.log"
 
 def ensure_log_exists():
 
-    path = Path(SIMULATED_LOG)
+    path = load_settings().auth_log_path
 
-    if not path.exists():
+    if path.exists():
+        return path
 
-        logger.info("Creating simulated auth log file")
+    if path != DEFAULT_AUTH_LOG_PATH:
+        raise FileNotFoundError(f"Authentication log file not found: {path}")
 
-        sample = """
+    logger.info("Creating simulated auth log file")
+
+    sample = """
 May 9 10:01:23 server sshd[1234]: Failed password for root from 192.168.1.45 port 22 ssh2
 May 9 10:01:25 server sshd[1235]: Failed password for admin from 192.168.1.45 port 22 ssh2
 May 9 10:01:28 server sshd[1236]: Failed password for root from 192.168.1.45 port 22 ssh2
@@ -77,7 +83,7 @@ May 9 10:04:15 server sshd[1255]: Failed password for oracle from 192.168.1.45 p
 May 9 10:04:20 server sshd[1256]: Accepted password for bob from 192.168.0.10 port 22 ssh2
 """
 
-        path.write_text(sample.strip(), encoding="utf-8")
+    path.write_text(sample.strip(), encoding="utf-8")
 
     return path
 
@@ -289,7 +295,9 @@ def log_security_summary() -> dict:
 
     parsed_logs = parse_auth_logs(100)
 
-    bruteforce = detect_bruteforce(5)
+    threshold = load_settings().log_summary_brute_force_threshold
+
+    bruteforce = detect_bruteforce(threshold)
 
     failed_users = get_failed_logins()
 
