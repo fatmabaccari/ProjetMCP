@@ -121,7 +121,7 @@ Les paramètres du modèle et du journal sont lus depuis les variables d’envir
 | Paramètre | Valeur actuelle |
 |---|---|
 | `MODEL_PROVIDER` | `ollama`, `gemini` ou `mistral` (exemple : `gemini`) |
-| `MODEL_NAME` | Nom du modèle (exemple : `gemini-2.5-flash`) |
+| `MODEL_NAME` | Nom du modèle (exemple : `gemini-3.5-flash-lite`) |
 | `MODEL_API_KEY` | Clé optionnelle générique ; sinon `GEMINI_API_KEY` ou `MISTRAL_API_KEY` selon le fournisseur |
 | `MODEL_API_URL` | URL facultative pour remplacer l’endpoint par défaut |
 | `MODEL_TIMEOUT` | Délai maximal en secondes (120 par défaut) |

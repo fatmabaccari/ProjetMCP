@@ -1,0 +1,9 @@
+Metadata-Version: 2.4
+Name: projetmcp
+Version: 0.1.0
+Summary: Assistant local de cybersécurité avec serveurs MCP et Ollama
+Requires-Python: >=3.11
+Requires-Dist: mcp==1.27.1
+Requires-Dist: psutil==7.2.2
+Requires-Dist: python-dotenv==1.2.2
+Requires-Dist: requests==2.33.1

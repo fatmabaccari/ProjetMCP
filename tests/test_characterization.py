@@ -199,7 +199,10 @@ class ConfigurationAndModelProviderTests(unittest.TestCase):
             post.call_args.args[0],
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent",
         )
-        self.assertEqual(post.call_args.kwargs["params"], {"key": "test-key"})
+        self.assertEqual(
+            post.call_args.kwargs["headers"],
+            {"x-goog-api-key": "test-key"},
+        )
 
     def test_mistral_request_uses_bearer_authentication(self):
         settings = Settings.from_mapping(

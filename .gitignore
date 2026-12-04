@@ -1,15 +1,24 @@
-﻿venv/
+﻿
+# Environnement Python
+venv/
 .venv/
 __pycache__/
-*.pyc
-*.log
+*.py[cod]
+
+# Secrets et configuration locale
 .env
-.continue/.env
+.env.*
+!.env.example
+.continue/config.yaml
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Cache et couverture
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
 .coverage
-reports/
-*.egg-info/
-build/
-dist/
+htmlcov/

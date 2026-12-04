@@ -66,7 +66,7 @@ class Settings:
                 "http://localhost:11434/api/chat",
             ),
             "gemini": (
-                "gemini-2.5-flash",
+                "gemini-3.5-flash-lite",
                 "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             ),
             "mistral": (

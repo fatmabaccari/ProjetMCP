@@ -36,7 +36,6 @@ def ask_model(prompt):
 
     endpoint = settings.model_api_url
     headers = {}
-    params = None
     if provider == "ollama":
         payload = {
             "model": settings.model_name,
@@ -45,7 +44,7 @@ def ask_model(prompt):
         }
     elif provider == "gemini":
         endpoint = endpoint.format(model=settings.model_name)
-        params = {"key": settings.model_api_key}
+        headers = {"x-goog-api-key": settings.model_api_key}
         payload = {"contents": [{"parts": [{"text": prompt}]}]}
     else:
         headers = {"Authorization": f"Bearer {settings.model_api_key}"}
@@ -61,8 +60,6 @@ def ask_model(prompt):
         }
         if headers:
             request_options["headers"] = headers
-        if params:
-            request_options["params"] = params
         response = requests.post(endpoint, **request_options)
     except requests.Timeout as exc:
         error = (
