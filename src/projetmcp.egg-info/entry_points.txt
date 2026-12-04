@@ -1,2 +1,0 @@
-[console_scripts]
-projetmcp = projetmcp.agent.cli:main

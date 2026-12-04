@@ -174,3 +174,5 @@ Pistes d’amélioration cohérentes avec les éléments manquants :
 - compléter les tests d’intégration pour les cas d’erreur et les différents fournisseurs de modèle ;
 - rendre les configurations des clients indépendantes des chemins absolus d’une machine ;
 - définir et tester une configuration Docker avant de documenter un lancement avec Compose.
+#   P r o j e t M C P  
+ 
