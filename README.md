@@ -1,178 +1,373 @@
-# ProjetMCP — Assistant de cybersécurité
+# ProjetMCP — Intelligent Cybersecurity Assistant
 
-Assistant de cybersécurité composé d’un agent en ligne de commande et de deux serveurs MCP. Il collecte des informations sur les journaux d’authentification et l’activité réseau, puis peut demander à un modèle configuré (Ollama, Gemini ou Mistral) de les analyser et de formuler des recommandations.
+<p align="center">
+  **A Python-based cybersecurity assistant powered by Model Context Protocol (MCP) and Large Language Models.**
+</p>
 
-> Les outils réseau doivent être utilisés uniquement sur des machines et des réseaux pour lesquels vous disposez d’une autorisation.
+<p align="center">
+  ![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
+  ![MCP](https://img.shields.io/badge/Protocol-MCP-purple)
+  ![AI](https://img.shields.io/badge/AI-Gemini%20%7C%20Ollama%20%7C%20Mistral-orange)
+  ![Status](https://img.shields.io/badge/Status-Academic%20Project-informational)
+</p>
 
-## Sommaire
+## 1. Présentation du projet
 
-- [Présentation et objectifs](#présentation-et-objectifs)
-- [Architecture](#architecture)
-- [Technologies](#technologies)
-- [Structure du projet](#structure-du-projet)
-- [Prérequis et installation](#prérequis-et-installation)
-- [Lancement](#lancement)
-- [Configuration](#configuration)
-- [Outils MCP](#outils-mcp)
-- [Tests et perspectives](#tests-et-perspectives)
+**ProjetMCP** est un assistant intelligent de cybersécurité développé en Python. Il combine le **Model Context Protocol (MCP)** et les modèles de langage (LLM) afin de faciliter l'analyse des journaux d'authentification et de l'activité réseau.
 
-## Présentation et objectifs
+Le projet repose sur un agent en ligne de commande et deux serveurs MCP spécialisés :
 
-Le projet fournit des outils de démonstration pour examiner des journaux SSH et l’activité réseau locale. L’agent `agent.py` propose quatre scénarios interactifs :
+- **Network Security Server** : collecte des informations sur l'activité réseau et réalise des opérations de diagnostic.
+- **Logs Security Server** : analyse les journaux d'authentification et recherche les comportements potentiellement suspects.
+- **AI Agent** : coordonne les outils MCP et transmet leurs résultats à un modèle de langage pour produire une analyse en langage naturel.
 
-1. repérer des tentatives répétées de connexion SSH échouées ;
-2. examiner des ports sur l’hôte local ;
-3. lister les connexions réseau établies ;
-4. rassembler des résultats et demander au fournisseur de modèle configuré de produire un rapport en français.
+L'objectif est de démontrer comment une architecture MCP peut connecter des outils techniques de cybersécurité à un assistant IA.
 
-Les résultats bruts sont obtenus auprès des serveurs MCP. L’interprétation en langage naturel est réalisée séparément par le fournisseur de modèle configuré dans l’agent.
+> **Avertissement :** les outils de diagnostic réseau doivent être utilisés uniquement sur des systèmes et des réseaux pour lesquels vous disposez d'une autorisation explicite.
 
-## Architecture
+## 2. Objectifs
+
+Le projet vise à :
+
+- Automatiser certaines opérations de diagnostic réseau.
+- Analyser les tentatives de connexion SSH échouées.
+- Identifier des indicateurs pouvant signaler une activité suspecte.
+- Centraliser les résultats de plusieurs outils de sécurité.
+- Exploiter un modèle de langage pour interpréter les résultats.
+- Expérimenter l'intégration de serveurs MCP avec un agent IA.
+
+## 3. Architecture technique
+
+L'architecture est organisée autour de trois composants principaux.
 
 ```text
-Utilisateur
-    │
-    ▼
-agent.py (interface CLI)
-    ├── sous-processus + JSON-RPC sur stdin/stdout ──► network_server.py
-    ├── sous-processus + JSON-RPC sur stdin/stdout ──► log_server.py
-    └── requête HTTP POST ───────────────────────────► Ollama, Gemini ou Mistral
+                         USER
+                           |
+                           v
+                 +-------------------+
+                 |   AI Agent (CLI)  |
+                 | Python            |
+                 +-------------------+
+                           |
+                MCP / JSON-RPC (stdio)
+                    /             \
+                   v               v
+        +----------------+  +----------------+
+        | Network MCP    |  | Logs MCP       |
+        | Server         |  | Server         |
+        +----------------+  +----------------+
+                |                  |
+                v                  v
+        Network diagnostics   Authentication logs
+        - Port scanning       - SSH failures
+        - Ping                - Brute-force detection
+        - Connections         - Log pattern search
+        - Network statistics  - Security summaries
+                \                  /
+                 \                /
+                  v              v
+                  +--------------+
+                  |  AI Analysis |
+                  | Gemini       |
+                  | Ollama       |
+                  | Mistral      |
+                  +--------------+
+                           |
+                           v
+                 Security analysis
+                 and recommendations
 ```
 
-- **Agent CLI** : affiche les scénarios, appelle les outils des serveurs par sous-processus et transmet leur résultat au fournisseur configuré.
-- **Serveur réseau** : expose des outils MCP de diagnostic réseau.
-- **Serveur de journaux** : expose des outils MCP d’analyse des échecs d’authentification SSH.
-- **Fournisseur de modèle** : Ollama local, Gemini ou Mistral selon les variables d’environnement.
+### Description des composants
 
-Les serveurs MCP utilisent le transport `stdio`. Le projet ne définit pas de serveur HTTP REST ni de routes HTTP destinées aux clients du projet. L’agent envoie les prompts au fournisseur de modèle choisi par configuration.
-
-## Technologies
-
-| Technologie | Rôle observé |
+| Composant | Responsabilité |
 |---|---|
-| Python | Agent CLI et implémentation des serveurs. L’environnement virtuel présent a été créé avec Python 3.11.9. |
-| FastMCP (`mcp.server.fastmcp`) | Déclaration et exécution des outils MCP sur `stdio`. |
-| `requests` | Requêtes HTTP de l’agent vers le fournisseur de modèle. |
-| `psutil` | Lecture des connexions actives et des compteurs d’E/S réseau. |
-| Ollama, Gemini, Mistral | Fournisseurs sélectionnables par variable d’environnement. |
-| JSON / YAML | Configuration des clients MCP dans les fichiers fournis. |
+| AI Agent | Interface utilisateur, orchestration des outils et communication avec le LLM. |
+| Network MCP Server | Exposition des fonctionnalités de diagnostic réseau. |
+| Logs MCP Server | Exposition des fonctionnalités d'analyse des journaux. |
+| LLM Provider | Interprétation des résultats et génération de recommandations. |
 
-Les imports du code nécessitent les paquets Python `mcp`, `requests` et `psutil`. Aucun fichier de dépendances (`requirements.txt` ou équivalent) n’est présent ; leurs versions ne sont donc pas spécifiées par le projet.
+Les serveurs MCP communiquent avec le client via le transport **STDIO** et le protocole JSON-RPC.
 
-## Structure du projet
+L'agent utilise séparément des requêtes HTTP pour communiquer avec le fournisseur de modèle configuré.
+
+## 4. Technologies utilisées
+
+| Technologie | Utilisation |
+|---|---|
+| Python 3.11 | Développement de l'agent et des serveurs. |
+| Model Context Protocol (MCP) | Communication entre l'agent et les outils spécialisés. |
+| FastMCP | Création et exposition des outils MCP. |
+| psutil | Collecte des informations sur les connexions et les statistiques réseau. |
+| Requests | Communication HTTP avec les fournisseurs de modèles. |
+| Gemini | Analyse intelligente via API. |
+| Ollama | Exécution locale de modèles de langage. |
+| Mistral | Modèle de langage alternatif. |
+| JSON / YAML | Échange de données et configuration des clients MCP. |
+| Pytest | Tests automatisés. |
+
+## 5. Fonctionnalités
+
+### 5.1 Network Security Server
+
+Le serveur réseau expose cinq outils MCP :
+
+| Outil | Description |
+|---|---|
+| `scan_ports` | Vérifie les ports TCP d'un hôte et identifie ceux qui répondent. |
+| `ping_host` | Vérifie la disponibilité d'un hôte. |
+| `check_connections` | Examine les connexions réseau établies. |
+| `get_network_stats` | Récupère les compteurs de trafic réseau. |
+| `network_security_summary` | Regroupe les principaux résultats du diagnostic réseau. |
+
+**Exemple d'utilisation :**
+
+L'agent peut demander un diagnostic de l'hôte local, récupérer les ports accessibles et examiner les connexions établies.
+
+La détection des connexions suspectes repose sur une liste limitée de ports prédéfinis. Elle constitue un mécanisme de démonstration et non un système complet de détection d'intrusion.
+
+### 5.2 Logs Security Server
+
+Le serveur de journaux expose cinq outils MCP :
+
+| Outil | Description |
+|---|---|
+| `parse_auth_logs` | Analyse les dernières lignes des journaux d'authentification. |
+| `detect_bruteforce` | Recherche les adresses IP présentant plusieurs échecs de connexion. |
+| `get_failed_logins` | Identifie les utilisateurs associés aux échecs d'authentification. |
+| `search_log_pattern` | Recherche des motifs dans les journaux. |
+| `log_security_summary` | Regroupe les principaux indicateurs de sécurité des journaux. |
+
+Ces fonctionnalités permettent notamment d'étudier les tentatives répétées de connexion SSH et de repérer des comportements nécessitant une investigation.
+
+### 5.3 AI Agent
+
+L'agent constitue le point d'entrée du système.
+
+Il permet de :
+
+1. Sélectionner un scénario d'analyse.
+2. Appeler les outils MCP nécessaires.
+3. Récupérer leurs résultats structurés.
+4. Transmettre les informations au modèle configuré.
+5. Obtenir une synthèse et des recommandations en langage naturel.
+
+L'IA facilite l'interprétation des résultats, mais ne remplace pas l'expertise d'un analyste en cybersécurité.
+
+## 6. Structure du projet
+
+La structure ci-dessous présente l'organisation logique du projet. Les fichiers de lancement et de configuration doivent correspondre à la version effectivement présente dans le dépôt.
 
 ```text
 ProjetMCP/
-├── agent.py                   # Interface CLI, scénarios, appels MCP et modèle
-├── network_server.py          # Outils MCP de diagnostic réseau
-├── log_server.py              # Outils MCP d’analyse des journaux SSH
-├── simulated_auth.log         # Exemple de journal présent dans le projet
-├── network_mcp.log            # Fichier de journalisation présent
-├── openclaw_config.json       # Configuration MCP et Ollama pour OpenClaw
-├── config/
-│   └── mcporter.json          # Déclaration des serveurs MCP pour mcporter
+│
+├── src/
+│   └── projetmcp/
+│       ├── agent/
+│       │   └── cli.py
+│       │
+│       ├── servers/
+│       │   ├── network.py
+│       │   └── logs.py
+│       │
+│       └── config.py
+│
+├── tests/
+│   ├── test_characterization.py
+│   └── ...
+│
+├── docs/
+│
+├── infrastructure/
+│
 ├── .continue/
-│   └── config.yaml            # Configuration de Continue
-├── venv/                      # Environnement virtuel Python présent localement
-└── Rapport_Mcp_Cybersecurite_FatmaBaccari_OumaimaAssili_MolkaMhadhb .pdf
-                               # Rapport PDF présent à la racine
+│   └── config.example.yaml
+│
+├── network_server.py
+├── log_server.py
+├── agent.py
+│
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+├── README.md
+└── AUDIT.md
 ```
 
-Le serveur de journaux utilise `auth_test.log` et le crée avec des entrées d’exemple s’il n’existe pas. Ce fichier est donc généré à l’exécution et n’est pas le fichier `simulated_auth.log` présent à la racine.
+**Rôle des principaux dossiers :**
 
-## Prérequis et installation
+- `src/projetmcp/` : contient le code source organisé en modules.
+- `agent/` : contient la logique de l'agent et son interface CLI.
+- `servers/` : contient les serveurs MCP et leurs outils.
+- `tests/` : regroupe les tests automatisés.
+- `docs/` : accueille la documentation complémentaire.
+- `.continue/` : contient un exemple de configuration du client Continue.
+- `pyproject.toml` : définit les informations du package et ses dépendances.
 
-- Python 3.11 (l’environnement présent indique la version 3.11.9 ; aucune version minimale n’est déclarée dans le code).
-- Un fournisseur de modèle disponible. Ollama est facultatif ; Gemini et Mistral nécessitent leur clé API correspondante.
-- Les paquets Python `mcp`, `requests` et `psutil`.
+Les fichiers `venv/`, `.env` et les configurations locales contenant des secrets ne doivent pas être publiés.
 
-Depuis la racine du projet, sous Windows PowerShell, un environnement neuf peut être préparé ainsi :
+## 7. Installation et configuration
+
+### Prérequis
+
+- Windows, Linux ou macOS.
+- Python 3.11.
+- Git.
+- Un fournisseur de modèle compatible : Gemini, Ollama ou Mistral.
+- Une connexion Internet pour les fournisseurs distants.
+
+### Cloner le projet
+
+```bash
+git clone <URL_DU_DEPOT>
+cd ProjetMCP
+```
+
+### Créer un environnement virtuel
+
+Sous Windows PowerShell :
 
 ```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install mcp requests psutil
+py -3.11 -m venv venv
+.\venv\Scripts\Activate.ps1
 ```
 
-Le dépôt ne fournit pas de script d’installation ni de manifeste verrouillant les versions.
+### Installer les dépendances
 
-## Lancement
+Si le package est correctement déclaré dans `pyproject.toml` :
 
-### Agent interactif
+```powershell
+python -m pip install --upgrade pip
+pip install -e .
+```
 
-Après avoir configuré le fournisseur de modèle et ses identifiants dans `.env`, lancez depuis la racine :
+Pour exécuter les tests, installer également les dépendances de développement disponibles dans le projet.
+
+### Configurer les variables d'environnement
+
+Créer un fichier `.env` à partir du modèle fourni :
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Exemple de configuration :
+
+```env
+MODEL_PROVIDER=gemini
+MODEL_NAME=gemini-3.5-flash-lite
+GEMINI_API_KEY=YOUR_API_KEY
+MODEL_TIMEOUT=120
+```
+
+Pour utiliser Ollama, configurer le fournisseur et le modèle local, par exemple :
+
+```env
+MODEL_PROVIDER=ollama
+MODEL_NAME=mistral
+```
+
+Les clés API doivent rester dans le fichier `.env` local et ne doivent jamais être ajoutées à Git.
+
+## 8. Exécution
+
+### Lancer l'agent
+
+Selon le point d'entrée disponible dans la version installée :
 
 ```powershell
 python agent.py
 ```
 
-Choisissez ensuite `1`, `2`, `3` ou `4` dans le menu, ou `q` pour quitter. L’agent démarre les scripts MCP concernés comme sous-processus. Ceux-ci communiquent via leur entrée et sortie standard ; il n’est pas nécessaire de lancer les serveurs séparément pour utiliser les scénarios de l’agent.
+ou :
 
-### Docker Compose
+```powershell
+python -m projetmcp
+```
 
-Aucun `Dockerfile` ni fichier Compose (`compose.yaml`, `docker-compose.yml` ou équivalent) n’est présent. Le projet ne peut donc pas être lancé avec une commande `docker compose up` sur la base des fichiers actuels. Il n’existe pas non plus de procédure Docker Compose vérifiable à documenter sans ajouter de configuration, ce qui dépasse le périmètre de ce README.
+L'agent propose une interface interactive permettant de sélectionner les opérations d'analyse.
 
-## Configuration
+### Lancer les serveurs MCP indépendamment
 
-### Variables d’environnement
+Serveur réseau :
 
-Les paramètres du modèle et du journal sont lus depuis les variables d’environnement et le fichier `.env` à la racine. Copiez `.env.example` vers `.env`, puis définissez le fournisseur et sa clé, si nécessaire :
+```powershell
+python network_server.py
+```
 
-| Paramètre | Valeur actuelle |
-|---|---|
-| `MODEL_PROVIDER` | `ollama`, `gemini` ou `mistral` (exemple : `gemini`) |
-| `MODEL_NAME` | Nom du modèle (exemple : `gemini-3.5-flash-lite`) |
-| `MODEL_API_KEY` | Clé optionnelle générique ; sinon `GEMINI_API_KEY` ou `MISTRAL_API_KEY` selon le fournisseur |
-| `MODEL_API_URL` | URL facultative pour remplacer l’endpoint par défaut |
-| `MODEL_TIMEOUT` | Délai maximal en secondes (120 par défaut) |
-| `AUTH_LOG_PATH` | Chemin du journal d’authentification |
+Serveur de journaux :
 
-Ollama utilise par défaut `http://localhost:11434/api/chat` et le modèle `mistral`. Il reste possible de fournir les variables historiques `OLLAMA_URL`, `OLLAMA_MODEL` et `OLLAMA_TIMEOUT` pour une configuration Ollama existante. Ne versionnez ni `.env` ni `.continue/.env`.
+```powershell
+python log_server.py
+```
 
-### Clients MCP
+Les serveurs peuvent également être démarrés par le client MCP qui les utilise.
 
-- `openclaw_config.json` déclare Ollama avec le modèle `mistral` et les serveurs `network` et `logs`.
-- `config/mcporter.json` déclare les serveurs `network` et `logs`.
-- `.continue/config.yaml` est la configuration locale de Continue ; un modèle Gemini et les serveurs MCP sont illustrés dans `.continue/config.example.yaml`.
+**Remarque :** les commandes correspondent aux points d'entrée du projet. Pour l'utilisation intégrée, privilégier le mode de lancement prévu par l'agent ou le client MCP.
 
-Le fichier `config/mcporter.json` contient un chemin absolu qui doit être adapté à l’installation locale. Le fichier d’exemple de Continue utilise un chemin de workspace relatif et ne contient pas de clé API.
+## 9. Intégration avec Continue
 
-## Outils MCP
+Le projet peut être utilisé avec un client compatible MCP comme Continue.
 
-Les fonctions ci-dessous sont les outils déclarés par les serveurs MCP, et non des routes REST. Leurs arguments correspondent aux paramètres Python des fonctions.
+L'exemple de configuration permet de déclarer les deux serveurs :
 
-### Serveur réseau — `network_server.py`
+- `network-security`
+- `logs-security`
 
-| Outil | Arguments | Fonction |
-|---|---|---|
-| `scan_ports` | `host`, `port_range` (défaut : `1-1024`) | Vérifie les ports TCP indiqués et renvoie ceux qui répondent. Pour les plages de plus de 200 ports, le code ne teste que les ports connus listés dans `COMMON_PORTS`. |
-| `ping_host` | `host`, `count` (défaut : `4`) | Lance la commande système `ping` et indique si l’hôte est joignable. |
-| `check_connections` | Aucun | Retourne les connexions établies avec les adresses locale et distante et le nom du processus lorsque disponible. Signale comme suspectes les connexions distantes sur les ports `4444`, `5555`, `6666`, `1337` et `31337`. |
-| `get_network_stats` | Aucun | Retourne les compteurs d’octets et de paquets envoyés et reçus. |
-| `network_security_summary` | Aucun | Regroupe un scan localhost (ports `1-1024`), les connexions établies et les statistiques réseau. |
+Les chemins Python et les chemins des scripts doivent être adaptés à l'installation locale.
 
-### Serveur de journaux — `log_server.py`
+Les informations sensibles doivent être stockées dans le gestionnaire de secrets du client, jamais dans le fichier de configuration versionné.
 
-| Outil | Arguments | Fonction |
-|---|---|---|
-| `parse_auth_logs` | `n_lines` (défaut : `100`) | Analyse les dernières lignes du journal et extrait les échecs SSH reconnus par le motif utilisé dans le code. |
-| `detect_bruteforce` | `threshold` (défaut : `5`) | Compte les échecs SSH par adresse IP sur les 500 dernières lignes et renvoie celles atteignant le seuil. |
-| `get_failed_logins` | Aucun | Compte les échecs par nom d’utilisateur et renvoie les dix utilisateurs les plus fréquents. |
-| `search_log_pattern` | `pattern`, `logfile` (défaut : vide) | Recherche une expression régulière dans le fichier indiqué s’il existe, sinon dans le journal d’exemple. Retourne au plus 50 lignes correspondantes. |
-| `log_security_summary` | Aucun | Regroupe l’analyse des journaux, la détection avec seuil `5` et le décompte des utilisateurs en échec. |
+## 10. Tests
 
-Les serveurs renvoient des objets JSON avec des résultats et, selon l’outil, des indicateurs de succès, des compteurs ou des messages d’erreur. Le transport est MCP `stdio` ; les fichiers de configuration des clients déterminent comment ceux-ci lancent les scripts.
+Le projet utilise Pytest pour vérifier le comportement de ses composants.
 
-## Tests et perspectives
+Exécuter la suite de tests :
 
-Les tests d’intégration MCP sont marqués `integration` et démarrent les serveurs réels via `stdio`. Exécutez-les avec `pytest -m integration`; la suite complète peut être lancée avec `pytest`.
+```powershell
+pytest
+```
 
-Pistes d’amélioration cohérentes avec les éléments manquants :
+Exécuter uniquement les tests d'intégration MCP :
 
-- ajouter un manifeste de dépendances avec versions vérifiées ;
-- créer une suite de tests pour les outils MCP, les limites d’arguments et les cas d’erreur ;
-- compléter les tests d’intégration pour les cas d’erreur et les différents fournisseurs de modèle ;
-- rendre les configurations des clients indépendantes des chemins absolus d’une machine ;
-- définir et tester une configuration Docker avant de documenter un lancement avec Compose.
-#   P r o j e t M C P  
- 
+```powershell
+pytest -m integration
+```
+
+Les tests d'intégration peuvent démarrer les serveurs MCP et vérifier leur communication via STDIO.
+
+## 11. Sécurité et limites
+
+ProjetMCP est un projet académique et expérimental. Plusieurs limites doivent être prises en compte :
+
+- Les résultats de scan réseau dépendent des permissions et de l'environnement d'exécution.
+- La détection des connexions suspectes utilise des critères prédéfinis et n'est pas exhaustive.
+- L'analyse des journaux dépend des formats reconnus par les expressions utilisées.
+- Les outils réseau doivent être limités aux environnements autorisés.
+- Les modèles de langage peuvent produire des interprétations incorrectes ; leurs recommandations doivent être vérifiées.
+- Les arguments et les chemins de fichiers doivent être validés et restreints avant tout déploiement dans un environnement réel.
+
+Ce projet ne constitue pas une solution de sécurité de production ni un système complet de détection et de prévention des intrusions.
+
+## 12. Perspectives d'amélioration
+
+Plusieurs évolutions peuvent enrichir le projet :
+
+- Renforcer la validation des entrées et les contrôles d'accès.
+- Ajouter une détection plus avancée des comportements suspects.
+- Améliorer la gestion des erreurs et des réponses des serveurs MCP.
+- Étendre les tests unitaires et d'intégration.
+- Ajouter une interface Web de visualisation.
+- Introduire une architecture de journalisation centralisée.
+- Ajouter Docker et une chaîne CI/CD.
+- Enrichir les analyses avec des mécanismes RAG et une base de connaissances de sécurité.
+
+## 13. Contexte académique
+
+Ce projet a été réalisé dans le cadre d'un travail académique autour de l'intelligence artificielle, du Model Context Protocol et de la cybersécurité.
+
+Il permet d'expérimenter l'intégration de modèles de langage avec des outils spécialisés, ainsi que l'orchestration de plusieurs serveurs MCP dans une architecture modulaire.
+
+---
+
+**ProjetMCP — Connecting AI with Cybersecurity Tools.**
